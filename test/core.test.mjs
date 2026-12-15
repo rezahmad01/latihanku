@@ -130,4 +130,17 @@ ok('canDo respects owned + availability', () => {
   assert.equal(C.canDo(st, st.exercises.find(e => e.key === 'squat')), true);
 });
 
+ok('every program type and length builds, ends with test + final day, and ramps up slowly', () => {
+  for (const tp of ['fatloss', 'strength', 'run', 'easy']) for (const len of [14, 30, 60, 90]) {
+    const { program, workouts } = buildTemplate(`${tp}-${len}`, T);
+    assert.equal(workouts.length, len); assert.equal(program.length_days, len);
+    assert.equal(workouts[len - 2].name, 'Tes kemajuan'); assert.equal(workouts[len - 1].is_measurement_day, true);
+    assert.equal(workouts[len - 2].is_measurement_day, false);
+  }
+  const a60 = buildTemplate('fatloss-60', T).workouts;
+  assert.equal(a60[7].exercises[0].exercise_id, 'ex-pushup_lutut'); // 60 days: still level 1 in week 2
+  assert.equal(a60[56].exercises[0].exercise_id, 'ex-pushup_diamond');
+  assert.throws(() => buildTemplate('fatloss-45', T)); assert.throws(() => buildTemplate('x-30', T));
+});
+
 console.log(`\n${n} tests passed`);

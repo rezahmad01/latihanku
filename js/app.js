@@ -1,8 +1,8 @@
 import * as C from './core.js';
-import { initialState, buildTemplate, TEMPLATES, defaultTarget } from './seed.js';
+import { initialState, buildTemplate, TEMPLATES, TEMPLATE_DAYS, TEMPLATE_EQUIPMENT, defaultTarget } from './seed.js';
 import { load, save as persist } from './store.js';
 
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 let st;
 const $ = s => document.querySelector(s);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -340,17 +340,17 @@ V.onboarding = (step = '0') => {
     ${st.equipment.filter(e => e.is_builtin).map(e => `<label class="cb"><input type="checkbox" name="eq" value="${h(e.id)}" ${e.owned ? 'checked' : ''}> ${h(e.name)}</label>`).join('')}${nav()}</form>`;
   if (n === 4) b = `${head}<form data-form="obMeasure"><h2>Pengukuran awal</h2><p class="small mute">Titik awal untuk melihat progres. Timbang pagi hari setelah ke toilet, sebelum makan. Ukur lingkar perut sejajar pusar.</p>
     <div class="grid2"><label>Berat (kg)<input name="w" inputmode="decimal"></label><label>Lingkar perut (cm)<input name="p" inputmode="decimal"></label></div>${nav()}</form>`;
-  if (n === 5) b = `${head}<h2>Mulai dari mana?</h2>${tplCards()}<button class="big" data-act="obDone">Mulai kosong, susun program sendiri nanti</button>`;
+  if (n === 5) b = `${head}<h2>Pilih program</h2>${tplCards()}<button class="big ghost" data-act="obDone">Lewati, susun program sendiri nanti</button>`;
   return { title: 'Selamat datang', body: b, full: true };
 };
 function tplCards() {
-  return TEMPLATES.map(tp => {
-    const miss = tp.equipment.filter(id => { const e = byId(st.equipment, id); return !e?.owned || e.availability_status !== 'available'; }).map(id => byId(st.equipment, id)?.name);
-    return `<form class="card" data-form="useTpl"><input type="hidden" name="k" value="${tp.key}"><h3>${h(tp.name)}</h3><p class="small">${h(tp.description)}</p>
-      <p class="small">Alat: ${tp.equipment.map(id => { const e = byId(st.equipment, id); return chip(miss.includes(e?.name) ? 'missed' : 'completed', e?.name); }).join(' ')}</p>
-      ${miss.length ? `<p class="warnt">Tidak ada di profilmu: ${h(miss.join(', '))}. Template tetap bisa dipakai; gerakan yang butuh alat itu akan diberi tanda ⚠ dan ditawari pengganti.</p>` : ''}
-      <label>Tanggal mulai<input type="date" name="d" value="${T()}" required></label><button class="pri big" type="submit">Pakai template ini</button></form>`;
-  }).join('');
+  const goals = st.profile.main_goals || [], rec = TEMPLATES.find(tp => goals.includes(tp.goal))?.key || 'fatloss';
+  const miss = TEMPLATE_EQUIPMENT.filter(id => { const e = byId(st.equipment, id); return !e?.owned || e.availability_status !== 'available'; }).map(id => byId(st.equipment, id)?.name);
+  return `<form data-form="useTpl"><p class="small mute">Semua program hanya butuh matras dan lapangan lari. Intensitas naik pelan-pelan; menjelang akhir ada tes kemajuan dan ukur akhir.</p>
+    ${TEMPLATES.map(tp => `<label class="opt"><input type="radio" name="type" value="${tp.key}" ${tp.key === rec ? 'checked' : ''}><b>${h(tp.name)}</b>${tp.key === rec && goals.length ? ' ' + chip('completed', 'Disarankan') : ''}<br><span class="small">${h(tp.description)}</span></label>`).join('')}
+    <h3>Berapa hari?</h3><div class="seg">${TEMPLATE_DAYS.map(d => `<label><input type="radio" name="days" value="${d}" ${d === 30 ? 'checked' : ''}>${d} hari</label>`).join('')}</div>
+    ${miss.length ? `<p class="warnt">Tidak ada di profilmu: ${h(miss.join(', '))}. Program tetap bisa dipakai; gerakan yang butuh alat itu diberi tanda ⚠ dan ditawari pengganti.</p>` : ''}
+    <label>Tanggal mulai<input type="date" name="d" value="${T()}" required></label><button class="pri big" type="submit">Mulai program</button></form>`;
 }
 
 // ----- programs -----
@@ -365,7 +365,7 @@ V.programs = () => {
     b += g === 'archived' ? `<details><summary>Diarsipkan (${ps.length})</summary>${list}</details>` : `<h2>${STATUS[g]}</h2>${list}`;
   }
   if (!st.programs.length) b += empty('Belum ada program. Pakai template di bawah atau buat sendiri.');
-  b += `<h2>Template</h2>${tplCards()}`;
+  b += `<h2>Program siap pakai</h2>${tplCards()}`;
   return { title: 'Program', body: b };
 };
 
@@ -1010,7 +1010,7 @@ F.obMeasure = fd => {
   save(); go('onboarding/5');
 };
 F.useTpl = fd => {
-  const { program, workouts } = buildTemplate(fd.get('k'), fd.get('d') || T());
+  const { program, workouts } = buildTemplate(`${fd.get('type')}-${fd.get('days')}`, fd.get('d') || T());
   if (!ensureOneSequential(program)) return;
   st.programs.push(program); st.workouts.push(...workouts); C.syncSchedule(st);
   if (!st.profile.onboarded_at) st.profile.onboarded_at = C.nowISO();

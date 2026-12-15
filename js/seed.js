@@ -97,27 +97,39 @@ const DAYS = {
   ] }),
 };
 
-export const TEMPLATES = [{
-  key: 'fatloss-30', name: 'Program 30 Hari Kurangi Lemak Perut',
-  description: '5 latihan per minggu dengan matras dan lapangan lari. Intensitas naik tiap minggu; Hari 29 tes kemajuan, Hari 30 ukur akhir.',
-  equipment: ['eq-matras', 'eq-lapangan'], days: 30,
-}];
+// Program types: one week pattern each (letters = DAYS above). All need only a mat and a running track.
+export const TEMPLATES = [
+  { key: 'fatloss', name: 'Kurangi Lemak Perut', goal: 'fat_loss', pattern: 'ALBIHJR',
+    description: '6 latihan per minggu: kekuatan, lari, dan HIIT. Paling cepat membakar lemak.' },
+  { key: 'strength', name: 'Kuat & Kencang', goal: 'strength', pattern: 'ABLABHR',
+    description: '4 latihan kekuatan per minggu plus 1 lari dan 1 HIIT. Fokus otot dan core.' },
+  { key: 'run', name: 'Stamina Lari', goal: 'cardio', pattern: 'LAIRLBJ',
+    description: '4 lari per minggu (santai, sprint, jarak jauh) plus 2 latihan kekuatan.' },
+  { key: 'easy', name: 'Pemula Santai', goal: 'habit', pattern: 'ARLRBRR',
+    description: '3 latihan per minggu dengan banyak istirahat. Cocok untuk membangun kebiasaan.' },
+];
+export const TEMPLATE_DAYS = [14, 30, 60, 90];
+export const TEMPLATE_EQUIPMENT = ['eq-matras', 'eq-lapangan'];
 
+// key = '<type>-<days>', e.g. 'fatloss-30'
 export function buildTemplate(key, startDate) {
-  if (key !== 'fatloss-30') throw new Error('Template tidak dikenal');
+  const [type, d] = key.split('-'), tp = TEMPLATES.find(x => x.key === type), len = +d;
+  if (!tp || !TEMPLATE_DAYS.includes(len)) throw new Error('Template tidak dikenal');
   const t = nowISO(), pid = uid();
-  const program = { id: pid, name: TEMPLATES[0].name, description: TEMPLATES[0].description, template_key: key, schedule_mode: 'sequential',
-    start_date: startDate, length_days: 30, status: 'active', created_at: t, updated_at: t };
+  // intensity climbs through 4 levels spread over the whole program (30 days: a level per week)
+  const step = 7 * Math.max(1, Math.round(len / 28));
+  const program = { id: pid, name: `${tp.name} ${len} Hari`, description: tp.description + ` Hari ${len - 1} tes kemajuan, Hari ${len} ukur akhir.`,
+    template_key: key, schedule_mode: 'sequential', start_date: startDate, length_days: len, status: 'active', created_at: t, updated_at: t };
   const workouts = [];
-  for (let i = 0; i < 30; i++) {
-    const k = i === 28 ? 'T' : i === 29 ? 'F' : 'ALBIHJR'[i % 7];
-    const w = Math.min(3, Math.floor(i / 7)), d = DAYS[k](w), day = i + 1;
-    workouts.push({ id: uid(), program_id: pid, name: d.name, week_number: Math.floor(i / 7) + 1, day_number: day, weekdays: [],
-      is_rest_day: !!d.rest, is_measurement_day: [1, 8, 15, 22, 30].includes(day), sort_order: day,
-      notes: d.notes || (d.rest ? '' : WARM), circuit: d.circuit || null,
-      exercises: d.ex.map((x, j) => ({ ...x, sort_order: j + 1 })), created_at: t, updated_at: t });
+  for (let i = 0; i < len; i++) {
+    const k = i === len - 2 ? 'T' : i === len - 1 ? 'F' : tp.pattern[i % 7];
+    const w = Math.min(3, Math.floor(i / step)), dd = DAYS[k](w), day = i + 1;
+    workouts.push({ id: uid(), program_id: pid, name: dd.name, week_number: Math.floor(i / 7) + 1, day_number: day, weekdays: [],
+      is_rest_day: !!dd.rest, is_measurement_day: (i % 7 === 0 && day < len - 1) || day === len, sort_order: day,
+      notes: dd.notes || (dd.rest ? '' : WARM), circuit: dd.circuit || null,
+      exercises: dd.ex.map((x, j) => ({ ...x, sort_order: j + 1 })), created_at: t, updated_at: t });
   }
-  return { program, workouts, endDate: addDays(startDate, 29) };
+  return { program, workouts, endDate: addDays(startDate, len - 1) };
 }
 
 // Default targets when an exercise is added to a session or program.
