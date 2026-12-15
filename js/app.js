@@ -2,7 +2,7 @@ import * as C from './core.js';
 import { initialState, buildTemplate, TEMPLATES, defaultTarget } from './seed.js';
 import { load, save as persist } from './store.js';
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 let st;
 const $ = s => document.querySelector(s);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -1083,6 +1083,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return save(true);
   const before = st.schedule.length; C.syncSchedule(st);
   if (live()) keepAwake(true);
+  navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); // iPhone often resumes the app without reloading it
   if (st.schedule.length !== before || lastRoute === 'today') refresh();
 });
 new MutationObserver(() => document.querySelectorAll('form[data-t]').forEach(showFor)).observe($('#view'), { childList: true });
@@ -1098,6 +1099,11 @@ async function boot() {
   addEventListener('hashchange', render);
   render();
   setInterval(tick, 250);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    // a new version took over: reload once to use it, but never in the middle of a running timer
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !timer) location.reload(); });
+  }
 }
 boot();
