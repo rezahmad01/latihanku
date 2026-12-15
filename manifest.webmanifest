@@ -1,0 +1,15 @@
+{
+  "name": "Latihanku",
+  "short_name": "Latihanku",
+  "description": "Program latihan, jadwal, timer, dan progres pribadi. Data hanya di perangkat ini.",
+  "lang": "id",
+  "start_url": "./#/today",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#b8352a",
+  "theme_color": "#b8352a",
+  "icons": [
+    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
