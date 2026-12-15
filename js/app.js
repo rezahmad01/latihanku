@@ -2,7 +2,7 @@ import * as C from './core.js';
 import { initialState, buildTemplate, TEMPLATES, defaultTarget } from './seed.js';
 import { load, save as persist } from './store.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 let st;
 const $ = s => document.querySelector(s);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -97,6 +97,8 @@ function reschedule(p) {
   if (p.schedule_mode === 'sequential') p.length_days = Math.max(0, ...progWorkouts(p.id).map(w => w.day_number || 0)) || null;
   C.syncSchedule(st);
 }
+// a paused sequential program keeps its rows (they shift on resume) but they are not due
+const due = r => r.status !== 'scheduled' || byId(st.programs, r.program_id)?.status === 'active';
 function otherSequential(p) { return st.programs.find(q => q.id !== p.id && q.status === 'active' && q.schedule_mode === 'sequential'); }
 function ensureOneSequential(p) {
   const o = otherSequential(p);
@@ -280,7 +282,7 @@ V.today = () => {
       <div class="row"><button data-act="ackMissed" ${data({ p: p.id })}>Lanjut sesuai kalender</button><button class="pri" data-act="shiftProg" ${data({ p: p.id })}>Geser sisa program</button></div></div>`;
   }
 
-  const rows = st.schedule.filter(r => r.date === t && r.status !== 'cancelled');
+  const rows = st.schedule.filter(r => r.date === t && r.status !== 'cancelled' && due(r));
   if (!st.programs.length) b += `<div class="card"><h3>Belum ada program</h3><p class="small mute">Mulai dari template atau susun programmu sendiri.</p><a class="btn pri" href="#/programs">Pilih program</a></div>`;
   else if (!rows.length) b += `<div class="card"><h3>Tidak ada jadwal hari ini</h3><p class="small mute">Mau latihan tetap? Mulai latihan spontan.</p><button data-act="spont">Latihan spontan</button></div>`;
   for (const r of rows) {
@@ -306,7 +308,7 @@ V.today = () => {
   // week summary
   const ws = C.weekStart(t, st.profile.week_start);
   const wk = Array.from({ length: 7 }, (_, i) => C.addDays(ws, i));
-  const wrows = st.schedule.filter(r => r.date >= ws && r.date <= wk[6] && !r.rest && r.status !== 'cancelled');
+  const wrows = st.schedule.filter(r => r.date >= ws && r.date <= wk[6] && !r.rest && r.status !== 'cancelled' && due(r));
   const done = wrows.filter(r => r.status === 'completed').length;
   const spont = st.sessions.filter(s => s.status === 'completed' && !s.scheduled_id && s.date >= ws && s.date <= wk[6]).length;
   b += `<h2>Minggu ini</h2><div class="card"><p><b>${done} dari ${wrows.length}</b> sesi terjadwal selesai${spont ? ` · +${spont} spontan` : ''}</p>
@@ -466,7 +468,7 @@ V.schedule = (off = '0') => {
   const days = Array.from({ length: 7 }, (_, i) => C.addDays(ws, i));
   let b = `<div class="row sp"><a class="btn" href="#/schedule/${o - 1}" aria-label="Minggu sebelumnya">‹</a><b>${h(fShort(days[0]))} – ${h(fShort(days[6]))}${o === 0 ? ' (minggu ini)' : ''}</b><a class="btn" href="#/schedule/${o + 1}" aria-label="Minggu berikutnya">›</a></div>`;
   for (const d of days) {
-    const rows = st.schedule.filter(r => r.date === d).sort((a, c) => (byId(st.workouts, a.program_workout_id)?.day_number || 0) - (byId(st.workouts, c.program_workout_id)?.day_number || 0));
+    const rows = st.schedule.filter(r => r.date === d && due(r)).sort((a, c) => (byId(st.workouts, a.program_workout_id)?.day_number || 0) - (byId(st.workouts, c.program_workout_id)?.day_number || 0));
     const spont = st.sessions.filter(s => s.date === d && !s.scheduled_id && s.status !== 'in_progress');
     b += `<div class="day ${d === t ? 'today' : ''}">${h(fDate(d))}${d === t ? ' · hari ini' : ''}</div>`;
     if (!rows.length && !spont.length) { b += '<p class="small mute">—</p>'; continue; }
